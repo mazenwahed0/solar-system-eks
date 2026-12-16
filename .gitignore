@@ -1,0 +1,31 @@
+# Local Notes
+various commands.txt
+/app/Mongo env variables
+/app/node_modules
+/app/solar-system.png
+/app/.nyc_output
+/app/.talismanrc
+/app/coverage
+/app/test-results.xml
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Node / App
+node_modules/
+.env
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
