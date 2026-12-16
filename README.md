@@ -6,7 +6,11 @@ End-to-end production-style deployment of the **Solar System** Node.js & MongoDB
 
 ## Architecture Overview
 
-![Solar System AWS EKS Architecture](docs/architecture.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/architecture-light.svg">
+  <img alt="Solar System AWS EKS Architecture" src="docs/architecture-light.svg">
+</picture>
 
 ---
 
