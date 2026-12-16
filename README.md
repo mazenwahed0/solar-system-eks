@@ -50,6 +50,8 @@ End-to-end production-style deployment of the **Solar System** Node.js & MongoDB
 solar-system-eks/
 ├── .github/
 │   └── workflows/               # Separated Terraform & App CI/CD pipelines
+│       ├── terraform.yml
+│       └── app-cicd.yml
 ├── app/                         # Solar System Node.js application & optimized Dockerfile
 │   ├── Dockerfile
 │   ├── app.js                   # Exposes /live, /ready, /os, and planet API endpoints
@@ -149,14 +151,13 @@ terraform destroy
 
 ---
 
----
-
 ## CI/CD Pipelines (GitHub Actions)
 
 The repository separates infrastructure and application automation into two workflows:
 
 1. **`.github/workflows/terraform.yml`** _(Manual `workflow_dispatch`)_: Runs `fmt`, `init`, `validate`, and executes the selected action (`plan`, `apply`, or `destroy`). On `destroy`, it automatically removes the Kubernetes `Ingress` first so AWS LBC cleanly deletes the ALB before VPC teardown.
-2. **`.github/workflows/app-cicd.yml`** _(Push to `main` / `feature/_`on`app/**`or`k8s/**`, or manual)*: Runs Mocha unit tests across Node.js 18 & 20, collects `nyc`coverage reports, builds and smoke-tests the Docker container against`/live`, pushes the tagged image to Docker Hub, creates/updates the `mongo-credentials` Kubernetes Secret, and deploys to EKS.
+
+2. **`.github/workflows/app-cicd.yml`** _(Push to `main` / `feature/*` on `app/**` or `k8s/**`, or manual)_: Runs Mocha unit tests on Node.js 18, collects `nyc` coverage reports, builds and smoke-tests the Docker container against `/live`, pushes the tagged image to Docker Hub, creates/updates the `mongo-credentials` Kubernetes Secret, and deploys to EKS.
 
 ### Required GitHub Configuration (`Settings -> Secrets and variables -> Actions`)
 
