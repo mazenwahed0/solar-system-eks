@@ -1,5 +1,13 @@
 # Solar System - AWS EKS, Modular Terraform & CI/CD
 
+[![Terraform EKS Infrastructure](https://github.com/mazenwahed0/solar-system-eks/actions/workflows/terraform.yml/badge.svg)](https://github.com/mazenwahed0/solar-system-eks/actions/workflows/terraform.yml)
+[![Solar System App CI/CD](https://github.com/mazenwahed0/solar-system-eks/actions/workflows/app-cicd.yml/badge.svg)](https://github.com/mazenwahed0/solar-system-eks/actions/workflows/app-cicd.yml)
+![AWS EKS](https://img.shields.io/badge/AWS-EKS-FF9900?logo=amazonaws&logoColor=white)
+![Terraform](https://img.shields.io/badge/Terraform-%3E%3D1.10-7B42BC?logo=terraform&logoColor=white)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-HPA%20%26%20ALB-326CE5?logo=kubernetes&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?logo=docker&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-18-339933?logo=nodedotjs&logoColor=white)
+
 End-to-end production-style deployment of the **Solar System** Node.js & MongoDB web application on **Amazon EKS**, provisioned with **Modular Terraform** and automated with **GitHub Actions CI/CD**, **Docker**, **AWS Load Balancer Controller (ALB)**, **HPA**, and **Cluster Autoscaler**.
 
 ---
