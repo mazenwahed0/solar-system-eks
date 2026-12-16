@@ -25,14 +25,14 @@ End-to-end production-style deployment of the **Solar System** Node.js & MongoDB
 
 ## Tech Stack
 
-| Layer                             | Technologies                                                                                                               |
-| :-------------------------------- | :------------------------------------------------------------------------------------------------------------------------- |
-| **Cloud & Networking**            | AWS VPC (`10.0.0.0/16`), Multi-AZ Public/Private Subnets (`/19`), IGW, Single NAT Gateway, ALB                             |
-| **Container Orchestration**       | Amazon EKS (`v1.37`), Managed Node Groups (`t3.medium`), HPA (`autoscaling/v2`), Liveness/Readiness Probes                 |
-| **EKS Add-ons**                   | EKS Pod Identity Agent, AWS Load Balancer Controller, Cluster Autoscaler, Metrics Server                                   |
-| **Infrastructure as Code**        | Modular Terraform (`>= 1.10`), AWS Provider (`~> 6.0`), Helm Provider (`~> 3.0`), S3 Native State Locking (`use_lockfile`) |
-| **Application & Containers**      | Node.js 18 (Alpine), Express, Mongoose, MongoDB Atlas, Docker (layer-cached `Dockerfile`)                                  |
-| **CI/CD (Planned / In Progress)** | GitHub Actions (separated Infrastructure & Application pipelines), Docker Hub                                              |
+| Layer                        | Technologies                                                                                                               |
+| :--------------------------- | :------------------------------------------------------------------------------------------------------------------------- |
+| **Cloud & Networking**       | AWS VPC (`10.0.0.0/16`), Multi-AZ Public/Private Subnets (`/19`), IGW, Single NAT Gateway, ALB                             |
+| **Container Orchestration**  | Amazon EKS (`v1.37`), Managed Node Groups (`t3.medium`), HPA (`autoscaling/v2`), Liveness/Readiness Probes                 |
+| **EKS Add-ons**              | EKS Pod Identity Agent, AWS Load Balancer Controller, Cluster Autoscaler, Metrics Server                                   |
+| **Infrastructure as Code**   | Modular Terraform (`>= 1.10`), AWS Provider (`~> 6.0`), Helm Provider (`~> 3.0`), S3 Native State Locking (`use_lockfile`) |
+| **Application & Containers** | Node.js 18 (Alpine), Express, Mongoose, MongoDB Atlas, Docker (layer-cached `Dockerfile`)                                  |
+| **CI/CD**                    | GitHub Actions (separated Infrastructure & Application pipelines), Docker Hub                                              |
 
 ---
 
@@ -48,7 +48,8 @@ solar-system-eks/
 │   ├── app-test.js              # Mocha/Chai unit tests
 │   └── package.json
 ├── docs/
-│   └── architecture.svg         # System architecture diagram
+│   ├── architecture-light.svg   # System architecture diagram
+│   └── architecture-dark.svg
 ├── k8s/                         # Kubernetes manifests (Namespace, Deployment, Service, Ingress, HPA)
 │   ├── namespace.yaml
 │   ├── deployment.yaml
@@ -137,6 +138,22 @@ kubectl delete -f k8s/ingress.yaml
 cd terraform
 terraform destroy
 ```
+
+---
+
+---
+
+## CI/CD Pipelines (GitHub Actions)
+
+The repository separates infrastructure and application automation into two workflows:
+
+1. **`.github/workflows/terraform.yml`** _(Manual `workflow_dispatch`)_: Runs `fmt`, `init`, `validate`, and executes the selected action (`plan`, `apply`, or `destroy`). On `destroy`, it automatically removes the Kubernetes `Ingress` first so AWS LBC cleanly deletes the ALB before VPC teardown.
+2. **`.github/workflows/app-cicd.yml`** _(Push to `main` / `feature/_`on`app/**`or`k8s/**`, or manual)*: Runs Mocha unit tests across Node.js 18 & 20, collects `nyc`coverage reports, builds and smoke-tests the Docker container against`/live`, pushes the tagged image to Docker Hub, creates/updates the `mongo-credentials` Kubernetes Secret, and deploys to EKS.
+
+### Required GitHub Configuration (`Settings -> Secrets and variables -> Actions`)
+
+- **Secrets:** `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `DOCKERHUB_TOKEN`, `MONGO_URI`, `MONGO_USERNAME`, `MONGO_PASSWORD`
+- **Variables:** `AWS_REGION` (`us-east-1`), `EKS_CLUSTER_NAME` (`solar-system`), `DOCKERHUB_USERNAME`
 
 ---
 

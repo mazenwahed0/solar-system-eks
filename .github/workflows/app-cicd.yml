@@ -1,0 +1,187 @@
+name: Solar System App CI/CD
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "feature/*"
+    paths:
+      - "app/**"
+      - "k8s/**"
+      - ".github/workflows/app-cicd.yml"
+
+env:
+  MONGO_URI: ${{ secrets.MONGO_URI }}
+  MONGO_USERNAME: ${{ secrets.MONGO_USERNAME }}
+  MONGO_PASSWORD: ${{ secrets.MONGO_PASSWORD }}
+
+jobs:
+  unit-testing:
+    name: Unit Testing
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: "npm"
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: app/test-results.xml
+          retention-days: 5
+
+  code-coverage:
+    name: Code Coverage
+    needs: [unit-testing]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: "npm"
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run code coverage
+        continue-on-error: true
+        run: npm run coverage
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-coverage-report
+          path: app/coverage
+          retention-days: 5
+
+
+  docker:
+    name: Build, Test & Push Docker Image
+    needs: [unit-testing, code-coverage]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build image locally for smoke test
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app
+          push: false
+          load: true
+          tags: ${{ vars.DOCKERHUB_USERNAME }}/solar-system:${{ github.sha }}
+
+      - name: Smoke test Docker container
+        run: |
+          docker run --name solar-system-test -d \
+            -p 3000:3000 \
+            -e MONGO_URI="$MONGO_URI" \
+            -e MONGO_USERNAME="$MONGO_USERNAME" \
+            -e MONGO_PASSWORD="$MONGO_PASSWORD" \
+            ${{ vars.DOCKERHUB_USERNAME }}/solar-system:${{ github.sha }}
+
+          sleep 5
+          echo "Checking /live endpoint..."
+          wget -q -O - http://127.0.0.1:3000/live | grep -q "live"
+          echo "Health check passed!"
+          docker rm -f solar-system-test
+
+      - name: Push image to Docker Hub
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app
+          push: true
+          tags: |
+            ${{ vars.DOCKERHUB_USERNAME }}/solar-system:${{ github.sha }}${{ vars.DOCKERHUB_USERNAME }}/solar-system:latest
+
+  deploy:
+    name: Deploy to Amazon EKS
+    needs: [docker]
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Update kubeconfig for EKS
+        run: aws eks update-kubeconfig --region "${{ vars.AWS_REGION }}" --name "${{ vars.EKS_CLUSTER_NAME }}"
+
+      - name: Apply namespace first
+        run: kubectl apply -f k8s/namespace.yaml
+
+      - name: Create or update MongoDB Kubernetes Secret
+        run: |
+          kubectl create secret generic mongo-credentials \
+            --namespace solar-system \
+            --from-literal=MONGO_URI="$MONGO_URI" \
+            --from-literal=MONGO_USERNAME="$MONGO_USERNAME" \
+            --from-literal=MONGO_PASSWORD="$MONGO_PASSWORD" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Deploy Kubernetes manifests
+        run: |
+          IMAGE="${{ vars.DOCKERHUB_USERNAME }}/solar-system:${{ github.sha }}"
+          sed -i "s|IMAGE_PLACEHOLDER|${IMAGE}|g" k8s/deployment.yaml
+          kubectl apply -f k8s/
+          kubectl rollout status deployment/solar-system -n solar-system --timeout=180s
+
+      - name: Print Application ALB URL
+        run: |
+          echo "Waiting for ALB DNS hostname..."
+          for i in {1..15}; do
+            ALB_URL=$(kubectl get ingress solar-system-ingress -n solar-system -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+            if [ -n "$ALB_URL" ]; then
+              echo "Application is live at: http://${ALB_URL}"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "ALB is still provisioning. Run: kubectl get ingress -n solar-system"
